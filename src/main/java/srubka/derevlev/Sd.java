@@ -20,11 +20,13 @@ import java.util.Set;
 
 public class Sd implements ModInitializer {
     private static final int MAX_LOGS = 128;
+    private static final int LEAVES_SEARCH_RADIUS = 2;
+    private static final int LEAVES_SEARCH_HEIGHT = 3;
 
     @Override
     public void onInitialize() {
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
-            if (world.isClientSide() || player.isCreative() || player.isShiftKeyDown()) {
+            if (world.isClientSide() || player.isCreative() || player.isSpectator() || player.isShiftKeyDown()) {
                 return;
             }
             if (!state.is(BlockTags.LOGS)) {
@@ -44,31 +46,34 @@ public class Sd implements ModInitializer {
         Queue<BlockPos> queue = new ArrayDeque<>();
         Set<BlockPos> visited = new HashSet<>();
         List<BlockPos> logsToBreak = new ArrayList<>();
-        boolean hasLeaves = false;
 
         visited.add(origin);
 
+        // Собираем соседние брёвна вокруг origin
         for (BlockPos offset : BlockPos.betweenClosed(origin.offset(-1, 0, -1), origin.offset(1, 1, 1))) {
             BlockPos neighbor = offset.immutable();
+            if (visited.contains(neighbor)) {
+                continue;
+            }
             BlockState neighborState = world.getBlockState(neighbor);
-            if (neighborState.is(BlockTags.LEAVES)) {
-                hasLeaves = true;
-            } else if (!visited.contains(neighbor) && neighborState.is(BlockTags.LOGS)) {
+            if (neighborState.is(BlockTags.LOGS)) {
                 visited.add(neighbor);
                 queue.add(neighbor);
                 logsToBreak.add(neighbor);
             }
         }
 
+        // BFS по стволу
         while (!queue.isEmpty() && logsToBreak.size() < MAX_LOGS) {
             BlockPos current = queue.poll();
 
             for (BlockPos offset : BlockPos.betweenClosed(current.offset(-1, 0, -1), current.offset(1, 1, 1))) {
                 BlockPos next = offset.immutable();
+                if (visited.contains(next)) {
+                    continue;
+                }
                 BlockState nextState = world.getBlockState(next);
-                if (nextState.is(BlockTags.LEAVES)) {
-                    hasLeaves = true;
-                } else if (!visited.contains(next) && nextState.is(BlockTags.LOGS)) {
+                if (nextState.is(BlockTags.LOGS)) {
                     visited.add(next);
                     queue.add(next);
                     logsToBreak.add(next);
@@ -76,18 +81,41 @@ public class Sd implements ModInitializer {
             }
         }
 
+        // Проверяем наличие листвы рядом с любым из брёвен
+        boolean hasLeaves = false;
+        for (BlockPos logPos : logsToBreak) {
+            if (hasLeavesNear(world, logPos)) {
+                hasLeaves = true;
+                break;
+            }
+        }
+
         if (!hasLeaves) {
             return;
         }
 
+        // Ломаем брёвна
         for (BlockPos logPos : logsToBreak) {
             if (tool.isEmpty()) {
                 break;
             }
             if (world.getBlockState(logPos).is(BlockTags.LOGS)) {
                 world.destroyBlock(logPos, true, player);
-                tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+                if (tool.isDamageableItem()) {
+                    tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+                }
             }
         }
+    }
+
+    private boolean hasLeavesNear(Level world, BlockPos pos) {
+        for (BlockPos offset : BlockPos.betweenClosed(
+                pos.offset(-LEAVES_SEARCH_RADIUS, 0, -LEAVES_SEARCH_RADIUS),
+                pos.offset(LEAVES_SEARCH_RADIUS, LEAVES_SEARCH_HEIGHT, LEAVES_SEARCH_RADIUS))) {
+            if (world.getBlockState(offset).is(BlockTags.LEAVES)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
