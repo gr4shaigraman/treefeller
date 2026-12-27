@@ -1,18 +1,6 @@
 package srubka.derevlev;
 
 import net.fabricmc.api.ModInitializer;
-
-import net.minecraft.resources.Identifier;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-public class Sd implements ModInitializer {
-	public static final String MOD_ID = "sd";
-
-package com.example.treefeller;
-
-import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
@@ -24,11 +12,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Queue;
 import java.util.Set;
 
-public class TreeFellerMod implements ModInitializer {
+public class Sd implements ModInitializer {
     private static final int MAX_LOGS = 128;
 
     @Override
@@ -53,34 +43,50 @@ public class TreeFellerMod implements ModInitializer {
     private void fellTree(Level world, Player player, BlockPos origin, ItemStack tool) {
         Queue<BlockPos> queue = new ArrayDeque<>();
         Set<BlockPos> visited = new HashSet<>();
+        List<BlockPos> logsToBreak = new ArrayList<>();
+        boolean hasLeaves = false;
+
+        visited.add(origin);
 
         for (BlockPos offset : BlockPos.betweenClosed(origin.offset(-1, 0, -1), origin.offset(1, 1, 1))) {
             BlockPos neighbor = offset.immutable();
-            if (!neighbor.equals(origin) && world.getBlockState(neighbor).is(BlockTags.LOGS)) {
-                queue.add(neighbor);
+            BlockState neighborState = world.getBlockState(neighbor);
+            if (neighborState.is(BlockTags.LEAVES)) {
+                hasLeaves = true;
+            } else if (!visited.contains(neighbor) && neighborState.is(BlockTags.LOGS)) {
                 visited.add(neighbor);
+                queue.add(neighbor);
+                logsToBreak.add(neighbor);
             }
         }
 
-        while (!queue.isEmpty() && visited.size() < MAX_LOGS) {
+        while (!queue.isEmpty() && logsToBreak.size() < MAX_LOGS) {
+            BlockPos current = queue.poll();
+
+            for (BlockPos offset : BlockPos.betweenClosed(current.offset(-1, 0, -1), current.offset(1, 1, 1))) {
+                BlockPos next = offset.immutable();
+                BlockState nextState = world.getBlockState(next);
+                if (nextState.is(BlockTags.LEAVES)) {
+                    hasLeaves = true;
+                } else if (!visited.contains(next) && nextState.is(BlockTags.LOGS)) {
+                    visited.add(next);
+                    queue.add(next);
+                    logsToBreak.add(next);
+                }
+            }
+        }
+
+        if (!hasLeaves) {
+            return;
+        }
+
+        for (BlockPos logPos : logsToBreak) {
             if (tool.isEmpty()) {
                 break;
             }
-
-            BlockPos current = queue.poll();
-            BlockState currentState = world.getBlockState(current);
-
-            if (currentState.is(BlockTags.LOGS)) {
-                world.destroyBlock(current, true, player);
+            if (world.getBlockState(logPos).is(BlockTags.LOGS)) {
+                world.destroyBlock(logPos, true, player);
                 tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
-
-                for (BlockPos offset : BlockPos.betweenClosed(current.offset(-1, 0, -1), current.offset(1, 1, 1))) {
-                    BlockPos next = offset.immutable();
-                    if (!visited.contains(next) && world.getBlockState(next).is(BlockTags.LOGS)) {
-                        visited.add(next);
-                        queue.add(next);
-                    }
-                }
             }
         }
     }
