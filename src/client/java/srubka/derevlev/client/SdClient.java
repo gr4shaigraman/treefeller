@@ -1,4 +1,4 @@
-package srubka.derevlev;
+package srubka.derevlev.client;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.SwingAnimation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -77,7 +78,7 @@ public class SdClient implements ClientModInitializer {
                 } else {
                     client.gameMode.continueDestroyBlock(currentTarget, Direction.UP);
                 }
-                client.player.swing(InteractionHand.MAIN_HAND);
+                client.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true);
             } else {
                 breaking = false;
             }
